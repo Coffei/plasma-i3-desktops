@@ -6,6 +6,7 @@
         "Name": "Jonas Trantina"
       }
     ],
+    "BugReportUrl": "https://github.com/Coffei/plasma-i3-desktops/issues",
     "Category": "Window Management",
     "Description": "i3-style workspaces: every virtual desktop lives on one monitor, and switching to it takes you there",
     "EnabledByDefault": false,
@@ -13,7 +14,8 @@
     "Id": "plasma-i3-desktops",
     "License": "GPL-3.0-or-later",
     "Name": "i3 Desktops",
-    "Version": "0.1.0"
+    "Version": "0.1.0",
+    "Website": "https://github.com/Coffei/plasma-i3-desktops"
   },
   "X-KDE-ConfigModule": "kwin/effects/configs/kcm_kwin4_genericscripted",
   "X-Plasma-API": "declarativescript",
