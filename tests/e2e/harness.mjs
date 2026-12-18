@@ -34,6 +34,7 @@ const PACKAGE_DIR = resolve(import.meta.dirname, "../../package");
 const CODE_DIR = join(PACKAGE_DIR, "contents/code");
 const PROBES_DIR = resolve(import.meta.dirname, "probes");
 const CLIENT_QML = resolve(import.meta.dirname, "client.qml");
+const CLIENT_GTK = resolve(import.meta.dirname, "gtk-client.py");
 const SOCKET = "wayland-pi3d";
 // sun_path is 108 bytes including the terminating null byte.
 const MAX_SOCKET_PATH = 107;
@@ -305,6 +306,17 @@ class Kwin {
       stdio: ["ignore", logFd, logFd],
     });
     closeSync(logFd);
+    client.caption = caption;
+    this.clients.push(client);
+    return this.waitForWindow(caption);
+  }
+
+  /** Like spawnWindow(), but opens a GTK 4 window; needs hasGtk(). */
+  async spawnGtkWindow(caption) {
+    const client = spawn("python3", [CLIENT_GTK, caption], {
+      env: { ...this.clientEnv(), GDK_BACKEND: "wayland" },
+      stdio: "ignore",
+    });
     client.caption = caption;
     this.clients.push(client);
     return this.waitForWindow(caption);
@@ -584,6 +596,17 @@ function readIfExists(path) {
     return readFileSync(path, "utf8");
   } catch {
     return "";
+  }
+}
+
+/** Whether Python with GTK 4 bindings is there for spawnGtkWindow(). */
+export async function hasGtk() {
+  const check = 'import gi; gi.require_version("Gtk", "4.0"); from gi.repository import Gtk';
+  try {
+    await execFileAsync("python3", ["-c", check]);
+    return true;
+  } catch {
+    return false;
   }
 }
 

@@ -190,6 +190,7 @@ temporary config and runtime directories, so they don't touch your session. They
   `gdbus` and Qt's `qml` runtime;
 - find Qt tools in `PATH` or the usual Qt directories; `QML_BIN`, `QMLFORMAT` and `UIC` override
   that;
+- skip the test with a GTK window unless `python3` with GTK 4 bindings (PyGObject) is there;
 - cannot run inside sandboxes that block Unix sockets;
 - need a short `TMPDIR`, because Wayland socket paths are limited to 108 bytes;
 - keep each test's KWin log if `PI3D_KEEP_TMP=1` is set.

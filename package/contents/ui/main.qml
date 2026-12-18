@@ -42,6 +42,28 @@ Item {
     // redrawn it.
     property var pendingFocus: null
 
+    // Windows the last reconcile sent to another output and that have not
+    // arrived yet; {window, output, since}.
+    property var transit: []
+
+    // The workspace shown on another output than its own so that its windows
+    // in transit get redrawn, see revealStuck(); {output, shown, restore,
+    // previous, active, windows: [{window, output, desktop}]} or null.
+    property var reveal: null
+
+    // Windows that did not arrive while revealed, and when to try again;
+    // {window, attempts, retryAt}.
+    property var stuck: []
+
+    // A question to the screen locker is under way, see checkLocked().
+    property bool lockCheck: false
+
+    // Windows in transit were last found behind the lock screen.
+    property bool waitingForUnlock: false
+
+    // How long a window gets to arrive before its workspace is revealed.
+    readonly property int transitGraceMs: 250
+
     // Read on every use: KWin does not reload a script when its config
     // changes, but picks up new values whenever it re-reads its config.
     function config(key, defaultValue) {
@@ -72,6 +94,7 @@ Item {
 
     // Builds the model from KWin's state, as at startup (spec 5.1).
     function rebuild() {
+        endReveal();
         if (!active) {
             return;
         }
@@ -90,6 +113,7 @@ Item {
         if (!settling) {
             debug("outputs changing");
         }
+        endReveal();
         settling = true;
         settleTimer.interval = config("HotplugDebounceMs", 750);
         settleTimer.restart();
@@ -117,20 +141,20 @@ Item {
     // Brings the model and KWin back in line after something else changed
     // KWin's state (spec §4). Deferred, so a burst of changes is handled once.
     function scheduleReconcile() {
-        if (active && applying === 0 && !settling) {
+        if (active && applying === 0 && !settling && !reveal) {
             Qt.callLater(root.reconcile);
         }
     }
 
     function reconcile() {
-        if (!active || settling) {
+        if (!active || settling || reveal) {
             return;
         }
         followPendingSwitches();
         const before = describeLocations();
         const result = Workspaces.reconcile(workspaceModel, takeSnapshot());
         workspaceModel = result.model;
-        apply(result.actions);
+        trackTransit(apply(result.actions));
         const after = describeLocations();
         if (after !== before) {
             debug("workspaces now: " + after);
@@ -158,6 +182,7 @@ Item {
             debug("outputs are settling, ignoring switch to workspace " + number);
             return;
         }
+        endReveal();
         reconcile();
         const actions = Workspaces.switchTo(workspaceModel, takeSnapshot(), number);
         debug("switch to workspace " + number + (actions.length ? "" : ": nothing to do"));
@@ -174,6 +199,7 @@ Item {
             debug("outputs are settling, ignoring move workspace " + direction);
             return;
         }
+        endReveal();
         reconcile();
         const result = Workspaces.moveWorkspace(workspaceModel, takeSnapshot(), direction);
         debug("move workspace " + direction + (result.actions.length ? "" : ": nothing to do"));
@@ -189,14 +215,196 @@ Item {
         window.outputChanged.connect(scheduleReconcile);
     }
 
+    // Returns {window, output} for each window sent to another output.
     function apply(actions) {
+        const sent = [];
         applying++;
         try {
-            // {window, output} for each window sent to another output.
-            const sent = [];
             actions.forEach(action => applyAction(action, sent));
         } finally {
             applying--;
+        }
+        return sent;
+    }
+
+    // A reconcile sends every window that is away from its workspace, so
+    // what it sent is all that is in transit.
+    function trackTransit(sent) {
+        const now = Date.now();
+        transit = sent.filter(entry => !hasArrived(entry.window, entry.output)).map(entry => {
+            const known = transit.find(other => other.window === entry.window && other.output === entry.output);
+            return known || {
+                window: entry.window,
+                output: entry.output,
+                since: now
+            };
+        });
+        stuck = stuck.filter(entry => transit.some(other => other.window === entry.window));
+        if (transit.length && !transitTimer.running) {
+            transitTimer.interval = transitGraceMs;
+            transitTimer.start();
+        }
+    }
+
+    // Whether showing the window's desktop on its output would make it
+    // visible.
+    function isHidden(window) {
+        const shown = window.output ? Workspace.currentDesktopForScreen(window.output) : null;
+        return shown && !window.minimized && window.desktops.length === 1 && window.desktops[0].id !== shown.id;
+    }
+
+    // KWin moves a window that has to change size only once its app has
+    // redrawn it, and some apps, e.g. GTK ones, do not redraw a window on a
+    // desktop that is not shown: it would never arrive. Its workspace is
+    // therefore shown on the output the window is still on until it has left.
+    // One workspace is revealed at a time; the reconcile that follows sends
+    // the rest again.
+    //
+    // Behind the lock screen no window is redrawn at all, so nothing is
+    // revealed before the screen is known to be unlocked.
+    function revealStuck(unlocked) {
+        if (!active || settling || reveal) {
+            return;
+        }
+        const now = Date.now();
+        const waiting = transit.filter(entry => !hasArrived(entry.window, entry.output) && isHidden(entry.window));
+        const dueAt = entry => {
+            const failed = stuck.find(other => other.window === entry.window);
+            return Math.max(entry.since + transitGraceMs, failed ? failed.retryAt : 0);
+        };
+        const due = waiting.filter(entry => dueAt(entry) <= now);
+        if (!due.length) {
+            if (waiting.length) {
+                transitTimer.interval = Math.max(Math.min.apply(null, waiting.map(dueAt)) - now, 1);
+                transitTimer.restart();
+            }
+            return;
+        }
+        if (!unlocked) {
+            checkLocked();
+            return;
+        }
+        const source = due[0].window.output;
+        const desktop = due[0].window.desktops[0];
+        const key = Outputs.outputKey(source, Array.from(Workspace.screens));
+        reveal = {
+            output: source.name,
+            shown: desktop.id,
+            restore: Workspace.currentDesktopForScreen(source).id,
+            previous: workspaceModel.previous[key],
+            active: Workspace.activeWindow,
+            windows: due.filter(entry => entry.window.output === source && entry.window.desktops[0].id === desktop.id).map(entry => ({
+                        window: entry.window,
+                        output: entry.output,
+                        desktop: desktop.id
+                    }))
+        };
+        debug("showing workspace " + desktop.x11DesktopNumber + " on " + source.name + " until its windows have moved away");
+        applying++;
+        try {
+            Workspace.setCurrentDesktopForScreen(desktop, source);
+        } finally {
+            applying--;
+        }
+        revealTimer.restart();
+    }
+
+    // Asks the screen locker, then reveals or looks again in a second. A
+    // session without a locker counts as unlocked.
+    function checkLocked() {
+        if (lockCheck) {
+            return;
+        }
+        lockCheck = true;
+        const call = screenLockedCall.createObject(root);
+        const answer = locked => {
+            call.destroy();
+            lockCheck = false;
+            if (!locked) {
+                waitingForUnlock = false;
+                revealStuck(true);
+                return;
+            }
+            if (!waitingForUnlock) {
+                debug("the screen is locked, windows in transit wait for the unlock");
+            }
+            waitingForUnlock = true;
+            transitTimer.interval = 1000;
+            transitTimer.restart();
+        };
+        call.finished.connect(values => answer(values[0] === true));
+        call.failed.connect(() => answer(false));
+        call.call();
+    }
+
+    function revealProgress() {
+        if (reveal && reveal.windows.every(entry => hasArrived(entry.window, entry.output))) {
+            endReveal();
+            reconcile();
+        }
+    }
+
+    // Puts back what the revealing output showed, with its 6.2 history and
+    // the active window. KWin replaces the desktop of a window arriving on an
+    // output not showing it, so the desktop is set again. Windows that did
+    // not arrive are tried again later, after ever longer breaks.
+    function endReveal() {
+        if (!reveal) {
+            return;
+        }
+        const ended = reveal;
+        reveal = null;
+        revealTimer.stop();
+        const now = Date.now();
+        const output = outputNamed(ended.output);
+        const restore = desktopWithId(ended.restore);
+        applying++;
+        try {
+            ended.windows.forEach(entry => {
+                if (!entry.window || entry.window.deleted) {
+                    return;
+                }
+                if (hasArrived(entry.window, entry.output)) {
+                    const desktop = desktopWithId(entry.desktop);
+                    if (desktop) {
+                        entry.window.desktops = [desktop];
+                    }
+                    return;
+                }
+                const failed = stuck.find(other => other.window === entry.window);
+                const attempts = failed ? failed.attempts + 1 : 1;
+                stuck = stuck.filter(other => other.window !== entry.window).concat([
+                    {
+                        window: entry.window,
+                        attempts: attempts,
+                        retryAt: now + Math.min(5000 * Math.pow(2, attempts - 1), 60000)
+                    }
+                ]);
+                debug("window " + entry.window.internalId + " did not move to " + entry.output + " in time");
+            });
+            if (output && restore && Workspace.currentDesktopForScreen(output).id === ended.shown) {
+                debug("showing workspace " + restore.x11DesktopNumber + " on " + ended.output + " again");
+                Workspace.setCurrentDesktopForScreen(restore, output);
+                const previous = Object.assign({}, workspaceModel.previous);
+                const key = Outputs.outputKey(output, Array.from(Workspace.screens));
+                if (ended.previous) {
+                    previous[key] = ended.previous;
+                } else {
+                    delete previous[key];
+                }
+                workspaceModel = Object.assign({}, workspaceModel, {
+                    previous: previous
+                });
+            }
+            if (ended.active && !ended.active.deleted && Workspace.activeWindow !== ended.active) {
+                Workspace.activeWindow = ended.active;
+            }
+        } finally {
+            applying--;
+        }
+        if (!transitTimer.running) {
+            transitTimer.interval = transitGraceMs;
+            transitTimer.start();
         }
     }
 
@@ -370,6 +578,38 @@ Item {
         }
     }
 
+    Timer {
+        id: transitTimer
+
+        onTriggered: root.revealStuck()
+    }
+
+    // An app that does not redraw its window even when it is shown.
+    Timer {
+        id: revealTimer
+
+        interval: 1000
+        onTriggered: {
+            root.endReveal();
+            root.reconcile();
+        }
+    }
+
+    Instantiator {
+        model: root.reveal ? root.reveal.windows : []
+
+        delegate: Connections {
+            required property var modelData
+
+            // Deferred, since ending the reveal destroys this object.
+            function onOutputChanged() {
+                Qt.callLater(root.revealProgress);
+            }
+
+            target: modelData.window
+        }
+    }
+
     // Watches the windows pendingFocus waits for. Unlike connect(), these
     // connections go away with the script.
     Instantiator {
@@ -384,6 +624,17 @@ Item {
             }
 
             target: modelData
+        }
+    }
+
+    Component {
+        id: screenLockedCall
+
+        DBusCall {
+            service: "org.freedesktop.ScreenSaver"
+            path: "/ScreenSaver"
+            dbusInterface: "org.freedesktop.ScreenSaver"
+            method: "GetActive"
         }
     }
 

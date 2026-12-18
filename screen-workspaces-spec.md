@@ -524,6 +524,28 @@ On unload, disconnect all signals and leave KWin state as it is (it is valid
 Plasma state). On reload, rebuild per 5.1. `home` for currently-unplugged
 monitors is lost on reload — acceptable for v1.
 
+### 6.14 Windows that only move while visible — **decided**
+KWin moves a window that has to change size only once its app has redrawn it,
+and some apps (GTK 4, e.g. Ghostty) do not redraw a window on a desktop that
+is not shown. Such a window, sent to its workspace's output from an output
+showing something else, never arrives. This happens when a monitor sleeps for
+less than the debounce: KWin evacuates its windows and does not bring them
+back.
+**Decision:** a window sent by a reconcile that is hidden and has not arrived
+after 250 ms gets its workspace shown on the output it is still on, for at
+most 1 s. The output then shows what it showed before, with its 6.2 history
+and the active window restored. Nothing else is reconciled meanwhile; a
+shortcut or an output change ends it early.
+- One workspace at a time; the next reconcile handles the rest.
+- A window that still did not arrive is tried again after 5 s, then 10 s,
+  doubling up to 60 s.
+- Minimized windows are left alone: showing their workspace does not make
+  them redraw.
+- Behind the lock screen nothing is redrawn, so nothing is revealed while
+  `org.freedesktop.ScreenSaver.GetActive` says the screen is locked; it is
+  asked again every second. Without a screen locker the screen counts as
+  unlocked.
+
 ---
 
 ## 7. Configuration (kcfg, `[Script-plasma-i3-desktops]` in kwinrc)

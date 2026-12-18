@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SCRIPT_ID, sleep, startKwin } from "./harness.mjs";
+import { SCRIPT_ID, hasGtk, sleep, startKwin } from "./harness.mjs";
 import { desktopNumbers, homes, locations, shownDesktops, windowTitled } from "./state.mjs";
 import { moveWorkspace, switchTo, waitForShown } from "./workspaces.mjs";
 
@@ -33,6 +33,44 @@ test(
     assert.match(kwin.log(), /outputs are settling, ignoring switch to workspace 3/);
     assert.deepEqual(shownDesktops(after), shownDesktops(before));
     assert.deepEqual(locations(after), locations(before));
+  },
+);
+
+test(
+  "a window its app only redraws while visible returns after a short unplug",
+  { timeout: 30000, skip: !(await hasGtk()) && "needs Python with GTK 4" },
+  async (t) => {
+    const kwin = await startKwin({ config: debounce(1500) });
+    t.after(() => kwin.stop());
+    // Virtual-0 is smaller, so G has to change size on its way back.
+    await kwin.setOutputScale("Virtual-0", 2);
+    await kwin.waitForOutputsSettled();
+    await kwin.spawnWindow("A");
+    await kwin.spawnGtkWindow("G");
+    await kwin.act({ sendToScreen: { caption: "G", output: "Virtual-1" } });
+    await kwin.waitForWindow("G", (w) => w.output === "Virtual-1");
+    await kwin.act({ activate: "G" }, { shortcut: "Window Maximize" });
+    await kwin.waitForWindow("G", (w) => w.geometry.width === 1920);
+    await kwin.act({ activate: "A" }, { shortcut: "MoveMouseToFocus" });
+    const before = await kwin.waitFor(async () => {
+      const state = await kwin.state();
+      return state.activeScreen === "Virtual-0" && state;
+    });
+
+    await kwin.setOutputEnabled("Virtual-1", false);
+    await kwin.waitForWindow("G", (w) => w.output === "Virtual-0");
+    await kwin.setOutputEnabled("Virtual-1", true);
+    await kwin.waitForOutputsSettled();
+
+    await kwin.waitForWindow("G", (w) => w.output === "Virtual-1");
+    const state = await waitForShown(kwin, { "Virtual-0": 1, "Virtual-1": 2 });
+    assert.match(kwin.log(), /outputs settled: unchanged/);
+    assert.match(kwin.log(), /showing workspace 2 on Virtual-0 until its windows have moved away/);
+    assert.deepEqual(desktopNumbers(state, windowTitled(state, "G")), [2]);
+    assert.deepEqual(locations(state), locations(before));
+    assert.deepEqual(state.model.previous, before.model.previous);
+    assert.equal(state.activeScreen, "Virtual-0");
+    assert.equal(state.activeWindow, before.activeWindow);
   },
 );
 
