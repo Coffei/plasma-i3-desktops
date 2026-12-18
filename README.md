@@ -181,6 +181,7 @@ npm install        # Prettier
 npm run format     # Prettier for JS and JSON, qmlformat for QML; run before committing
 npm test           # unit tests
 npm run test:e2e   # end-to-end tests in a nested KWin
+npm run package    # plasma-i3-desktops.kwinscript for the KDE Store, needs zip
 ```
 
 The end-to-end tests start an isolated `kwin_wayland --virtual` on a private D-Bus, with
