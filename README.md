@@ -2,10 +2,10 @@
 
 i3-style per-monitor workspaces for KDE Plasma 6.7+ on Wayland, as a KWin script.
 
-> [!WARNING]
-> **This project is fully AI-generated.** The code was written by Claude (Anthropic) through Claude
-> Code. I provided the requirements and expecyed behavior, but then let AI run wild. I did verify it
-> works alright on my machine, but use at your own risk.
+> [!NOTE]
+> **The code in this project is AI-generated.** It was written by Claude (Anthropic) through
+> Claude Code, from my requirements and a written spec. I have not reviewed every line; it is
+> covered by unit and end-to-end tests and I use it daily on my own setup.
 
 Every virtual desktop becomes a workspace that lives on one monitor:
 
