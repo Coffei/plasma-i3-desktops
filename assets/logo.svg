@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>i3 Desktops: workspaces per monitor</title>
+  <rect width="512" height="512" rx="96" fill="#1b1e25"/>
+  <g font-family="Noto Sans, DejaVu Sans, sans-serif" font-weight="700" font-size="52" text-anchor="middle">
+    <!-- left monitor, focused, shows workspace 2 -->
+    <rect x="30" y="150" width="216" height="170" rx="14" fill="#262b36" stroke="#e6e9ef" stroke-width="12"/>
+    <rect x="118" y="326" width="40" height="24" fill="#e6e9ef"/>
+    <rect x="84" y="346" width="108" height="12" rx="6" fill="#e6e9ef"/>
+    <rect x="53" y="196" width="78" height="78" rx="14" fill="#3a4150"/>
+    <rect x="145" y="196" width="78" height="78" rx="14" fill="#1d99f3"/>
+    <text x="92" y="254" fill="#aeb6c4">1</text>
+    <text x="184" y="254" fill="#ffffff">2</text>
+    <!-- right monitor, shows workspace 3 -->
+    <rect x="266" y="150" width="216" height="170" rx="14" fill="#262b36" stroke="#e6e9ef" stroke-width="12"/>
+    <rect x="354" y="326" width="40" height="24" fill="#e6e9ef"/>
+    <rect x="320" y="346" width="108" height="12" rx="6" fill="#e6e9ef"/>
+    <rect x="292" y="199" width="72" height="72" rx="12" fill="#262b36" stroke="#1d99f3" stroke-width="6"/>
+    <rect x="381" y="196" width="78" height="78" rx="14" fill="#3a4150"/>
+    <text x="328" y="254" fill="#1d99f3">3</text>
+    <text x="420" y="254" fill="#aeb6c4">4</text>
+  </g>
+</svg>

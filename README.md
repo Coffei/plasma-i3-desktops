@@ -1,5 +1,7 @@
 # Plasma i3 desktops
 
+<img src="assets/logo.png" alt="Two monitors, each with its own workspaces" width="128" align="right">
+
 i3-style per-monitor workspaces for KDE Plasma 6.7+ on Wayland, as a KWin script.
 
 > [!NOTE]
