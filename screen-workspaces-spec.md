@@ -478,6 +478,11 @@ and the virtual test backend, which has empty EDID fields (`Virtual-0`).
 Compute it in one function, `outputKey(output, connectedOutputs)`, with unit
 tests.
 
+The key of a connected monitor therefore changes when an identical one comes
+or goes. An output still on the same connector with the same EDID data is the
+same monitor: once the outputs have settled, its old key is renamed in the
+model before unplugged outputs are worked out.
+
 ### 6.7 Hotplug timing and races — **decided**
 KWin evacuates windows from a lost output itself, docks report outputs in
 bursts, and monitors that deep-sleep may disconnect on DPMS.

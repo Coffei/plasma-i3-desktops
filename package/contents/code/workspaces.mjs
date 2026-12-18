@@ -54,6 +54,29 @@ export function recordSwitch(model, outputKey, previousDesktop) {
 }
 
 /**
+ * Renames output keys in the model, `changes` being old key -> new key.
+ *
+ * See keyChanges() in outputs.mjs for when a connected output's key changes.
+ */
+export function rekey(model, changes) {
+  const renamed = (key) => changes[key] ?? key;
+  // No Object.fromEntries: KWin's JavaScript engine is older than that.
+  const location = {};
+  const home = {};
+  const previous = {};
+  for (const desktop of Object.keys(model.location)) {
+    location[desktop] = renamed(model.location[desktop]);
+  }
+  for (const desktop of Object.keys(model.home)) {
+    home[desktop] = renamed(model.home[desktop]);
+  }
+  for (const key of Object.keys(model.previous)) {
+    previous[renamed(key)] = model.previous[key];
+  }
+  return { location, home, previous };
+}
+
+/**
  * Restores the invariants of spec §4 after KWin's state changed.
  *
  * Unmapped workspaces are forgotten. A workspace with windows keeps its

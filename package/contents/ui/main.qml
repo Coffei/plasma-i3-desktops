@@ -29,7 +29,7 @@ Item {
     // waits until it has settled (spec 6.7).
     property bool settling: false
 
-    // Keys of the outputs the model was last brought in line with.
+    // The outputs the model was last brought in line with, as in a snapshot.
     property var knownOutputs: []
 
     // Output name -> desktop id it was switched to by something else, e.g. a
@@ -101,7 +101,7 @@ Item {
         const snapshot = takeSnapshot();
         const result = Workspaces.rebuild(snapshot);
         workspaceModel = result.model;
-        knownOutputs = snapshot.outputs.map(output => output.key);
+        knownOutputs = snapshot.outputs;
         apply(result.actions);
         debug("rebuilt: " + describeLocations());
     }
@@ -125,13 +125,19 @@ Item {
             return;
         }
         const snapshot = takeSnapshot();
+        const renamed = Outputs.keyChanges(knownOutputs, snapshot.outputs);
+        if (Object.keys(renamed).length) {
+            workspaceModel = Workspaces.rekey(workspaceModel, renamed);
+            debug("outputs renamed: " + JSON.stringify(renamed));
+        }
+        const knownKeys = knownOutputs.map(output => renamed[output.key] ?? output.key);
         const keys = snapshot.outputs.map(output => output.key);
-        const unchanged = keys.length === knownOutputs.length && keys.every(key => knownOutputs.includes(key));
+        const unchanged = keys.length === knownKeys.length && keys.every(key => knownKeys.includes(key));
         debug("outputs settled: " + (unchanged ? "unchanged" : keys.join(", ")));
+        knownOutputs = snapshot.outputs;
         if (!unchanged) {
-            const result = Workspaces.outputsChanged(workspaceModel, snapshot, knownOutputs);
+            const result = Workspaces.outputsChanged(workspaceModel, snapshot, knownKeys);
             workspaceModel = result.model;
-            knownOutputs = keys;
             apply(result.actions);
             debug("workspaces now: " + describeLocations());
         }

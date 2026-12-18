@@ -9,6 +9,7 @@ import {
   rebuild,
   reconcile,
   recordSwitch,
+  rekey,
   switchTo,
 } from "../../package/contents/code/workspaces.mjs";
 import { applyActions, scene, shownNumbers } from "./scene.mjs";
@@ -455,6 +456,22 @@ describe("recordSwitch", () => {
     const model = recordSwitch(modelWith({}, { A: "d3" }), "A", null);
 
     assert.deepEqual(model.previous, { A: "d3" });
+  });
+});
+
+describe("rekey", () => {
+  test("renames an output in locations, homes and switch history", () => {
+    const model = {
+      location: { d1: "DP-2", d2: "C" },
+      home: { d1: "DP-2", d2: "DP-3" },
+      previous: { "DP-2": "d3", C: "d4" },
+    };
+
+    assert.deepEqual(rekey(model, { "DP-2": "edid" }), {
+      location: { d1: "edid", d2: "C" },
+      home: { d1: "edid", d2: "DP-3" },
+      previous: { edid: "d3", C: "d4" },
+    });
   });
 });
 

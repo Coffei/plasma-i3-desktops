@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { neighbour, outputKey } from "../../package/contents/code/outputs.mjs";
+import { keyChanges, neighbour, outputKey } from "../../package/contents/code/outputs.mjs";
 
 function monitor(name, serialNumber, model = "HP U28 4K HDR") {
   return { name, manufacturer: "HP Inc.", model, serialNumber };
@@ -31,6 +31,34 @@ test("an output without EDID data is keyed by its connector", () => {
   const virtual = { name: "Virtual-0", manufacturer: "", model: "", serialNumber: "" };
 
   assert.equal(outputKey(virtual, [virtual]), "Virtual-0");
+});
+
+describe("keyChanges", () => {
+  const keyed = (outputs) =>
+    outputs.map((output) => ({ ...output, key: outputKey(output, outputs) }));
+  const left = monitor("DP-2", "0");
+  const right = monitor("DP-3", "0");
+  const edid = "HP Inc.|HP U28 4K HDR|0";
+
+  test("a monitor gets its EDID key when its identical twin is unplugged", () => {
+    assert.deepEqual(keyChanges(keyed([left, right]), keyed([left])), { "DP-2": edid });
+  });
+
+  test("a monitor goes back to its connector when an identical twin is plugged in", () => {
+    assert.deepEqual(keyChanges(keyed([left]), keyed([left, right])), { [edid]: "DP-2" });
+  });
+
+  test("another monitor on the same connector is not the same output", () => {
+    const other = monitor("DP-2", "1CR2021XXX");
+
+    assert.deepEqual(keyChanges(keyed([left, right]), keyed([other])), {});
+  });
+
+  test("nothing changes for monitors with stable keys", () => {
+    const other = monitor("DP-3", "1CR2021XXX");
+
+    assert.deepEqual(keyChanges(keyed([left, other]), keyed([left])), {});
+  });
 });
 
 describe("neighbour", () => {

@@ -22,6 +22,29 @@ function edidKey(output) {
     : null;
 }
 
+/**
+ * Finds the outputs whose key changed while they stayed connected.
+ *
+ * A monitor's key depends on what else is connected: it loses its EDID key
+ * when an identical monitor is plugged in, and gets it back when that one
+ * leaves. Without following that, its workspaces would be taken for those of
+ * an unplugged monitor.
+ *
+ * `known` are the outputs as last seen and `outputs` the current ones, both
+ * as in a snapshot. Returns old key -> new key for every output still on the
+ * same connector with the same EDID data.
+ */
+export function keyChanges(known, outputs) {
+  const changes = {};
+  for (const output of outputs) {
+    const before = known.find((other) => other.name === output.name);
+    if (before && before.key !== output.key && edidKey(before) === edidKey(output)) {
+      changes[before.key] = output.key;
+    }
+  }
+  return changes;
+}
+
 const DIRECTIONS = {
   left: { axis: "x", sign: -1 },
   right: { axis: "x", sign: 1 },
